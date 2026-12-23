@@ -6,6 +6,7 @@
  * Depends on the panel's markup: recheck after upgrading EmDash.
  */
 import { LIGHTBOX_HREF } from "./marker.mjs";
+import { SettingsPage } from "./settings";
 
 const LINK_INPUT = 'input[placeholder*="https://example.com"]';
 const PREVIEW = ".emdash-media-transparency-grid";
@@ -83,4 +84,4 @@ if (typeof document !== "undefined" && !document.getElementById("lightbox-admin-
 	scan();
 }
 
-export const pages = {};
+export const pages = { "/": SettingsPage };

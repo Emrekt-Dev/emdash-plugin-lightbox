@@ -15,6 +15,8 @@ const DISPLAY_NAME = "Lightbox";
 const VERSION = "0.1.0";
 const ADMIN_ENTRY = "emdash-plugin-lightbox/admin";
 
+const PAGES = [{ path: "/", label: DISPLAY_NAME, icon: "image" }];
+
 // EmDash builds the settings form from this. Defaults are not saved to the
 // database, so LightboxImage.astro repeats them.
 const SETTINGS = {
@@ -63,6 +65,7 @@ export function lightboxPlugin() {
 		format: "native",
 		entrypoint: "emdash-plugin-lightbox",
 		adminEntry: ADMIN_ENTRY,
+		adminPages: PAGES,
 		componentsEntry: "emdash-plugin-lightbox/astro",
 	};
 }
@@ -73,7 +76,7 @@ export function createPlugin() {
 		displayName: DISPLAY_NAME,
 		description: "Open image in lightbox modal.",
 		version: VERSION,
-		admin: { entry: ADMIN_ENTRY, settingsSchema: SETTINGS },
+		admin: { entry: ADMIN_ENTRY, pages: PAGES, settingsSchema: SETTINGS },
 	});
 }
 
