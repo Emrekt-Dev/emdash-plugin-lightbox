@@ -12,7 +12,7 @@ import { definePlugin } from "emdash";
 
 const ID = "lightbox";
 const DISPLAY_NAME = "Lightbox";
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const ADMIN_ENTRY = "emdash-plugin-lightbox/admin";
 
 const PAGES = [{ path: "/", label: DISPLAY_NAME, icon: "image" }];
