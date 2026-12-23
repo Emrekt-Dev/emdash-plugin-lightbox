@@ -1,6 +1,7 @@
 {
 	"name": "emdash-plugin-lightbox",
 	"version": "0.1.0",
+	"license": "MIT",
 	"private": true,
 	"type": "module",
 	"description": "Open image in lightbox modal.",

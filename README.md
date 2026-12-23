@@ -27,3 +27,7 @@ In the editor, open an image's settings and switch on **Open in lightbox**. It r
 Settings are under **Plugins → Lightbox**: gallery navigation, loop, captions, counter and background darkness.
 
 The admin switch depends on the markup of EmDash's image panel, so check it after upgrading EmDash.
+
+## License
+
+[MIT](LICENSE)
