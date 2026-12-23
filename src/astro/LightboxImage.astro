@@ -1,0 +1,298 @@
+---
+import { getPluginSettings } from "emdash";
+import { PTImage } from "emdash/ui";
+import { LIGHTBOX_HREF } from "../marker.mjs";
+
+const { node } = Astro.props;
+const href = typeof node?.link === "string" ? node.link : node?.link?.href;
+const enabled = href === LIGHTBOX_HREF;
+
+// Read once per request, however many images the page has.
+const locals = Astro.locals as { lightboxSettings?: Promise<Record<string, unknown>> };
+const settings = enabled ? await (locals.lightboxSettings ??= getPluginSettings("lightbox")) : {};
+
+// Original file for the overlay. External providers have no URL here; the
+// script then falls back to whatever the page image is showing.
+const fullUrl = (image: any) =>
+	!image?.asset || (image.asset.provider && image.asset.provider !== "local")
+		? undefined
+		: image.asset.url || `/_emdash/api/media/file/${image.asset._ref}`;
+---
+
+{
+	enabled ? (
+		<div
+			class="lightbox"
+			data-full={fullUrl(node)}
+			data-full-dark={fullUrl(node.darkVariant)}
+			data-caption={node.caption || undefined}
+			data-gallery={String(settings.gallery ?? true)}
+			data-loop={String(settings.loop ?? true)}
+			data-captions={String(settings.captions ?? false)}
+			data-counter={String(settings.counter ?? false)}
+			data-backdrop={String(settings.backdrop ?? "medium")}
+		>
+			<PTImage {...Astro.props} node={{ ...node, link: undefined }} />
+		</div>
+	) : (
+		<PTImage {...Astro.props} />
+	)
+}
+
+<style is:global>
+	.lightbox {
+		display: contents;
+	}
+	.lightbox img {
+		cursor: zoom-in;
+	}
+	.lightbox-overlay {
+		position: fixed;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: clamp(2rem, 10vmin, 8rem);
+		border: 0;
+		box-sizing: border-box;
+		background: rgb(0 0 0 / var(--lightbox-backdrop, 0.85));
+		cursor: zoom-out;
+		/* Leaves one-finger swipes to the script. */
+		touch-action: pinch-zoom;
+	}
+	.lightbox-overlay[data-backdrop="light"] {
+		--lightbox-backdrop: 0.65;
+	}
+	.lightbox-overlay[data-backdrop="dark"] {
+		--lightbox-backdrop: 0.97;
+	}
+	.lightbox-overlay[open] {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.75rem;
+	}
+	.lightbox-overlay img {
+		max-width: 100%;
+		max-height: 100%;
+		min-height: 0;
+		object-fit: contain;
+	}
+	.lightbox-overlay p {
+		margin: 0;
+		max-width: 60ch;
+		color: #fff;
+		text-align: center;
+		font-size: 0.875rem;
+	}
+	.lightbox-overlay .lightbox-counter {
+		opacity: 0.7;
+	}
+	.lightbox-overlay button {
+		position: absolute;
+		width: 2.75rem;
+		height: 2.75rem;
+		border: 0;
+		border-radius: 50%;
+		background: rgb(255 255 255 / 0.15);
+		color: #fff;
+		font-size: 1.5rem;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.lightbox-overlay button[aria-disabled="true"] {
+		opacity: 0.3;
+		cursor: default;
+	}
+	.lightbox-overlay .lightbox-close {
+		top: 0.75rem;
+		right: 0.75rem;
+	}
+	.lightbox-overlay :is(.lightbox-prev, .lightbox-next) {
+		top: 50%;
+		translate: 0 -50%;
+	}
+	.lightbox-overlay .lightbox-prev {
+		left: 0.75rem;
+	}
+	.lightbox-overlay .lightbox-next {
+		right: 0.75rem;
+	}
+	/* Keep the image clear of the arrows on narrow screens. */
+	.lightbox-overlay:has(.lightbox-prev) {
+		padding-inline: max(4.25rem, 10vmin);
+	}
+	html:has(.lightbox-overlay[open]) {
+		overflow: hidden;
+	}
+</style>
+
+<script>
+	// One image per wrapper: whichever of the light/dark pair is showing.
+	const gallery = () =>
+		Array.from(document.querySelectorAll(".lightbox"), (wrapper) => {
+			const imgs = Array.from(wrapper.querySelectorAll("img"));
+			return imgs.find((img) => getComputedStyle(img).display !== "none") ?? imgs[0];
+		}).filter((img) => img !== undefined);
+
+	function button(name: string, label: string, text: string, onClick: () => void) {
+		const el = document.createElement("button");
+		el.type = "button";
+		el.className = `lightbox-${name}`;
+		el.setAttribute("aria-label", label);
+		el.textContent = text;
+		el.addEventListener("click", (event) => {
+			event.stopPropagation();
+			onClick();
+		});
+		return el;
+	}
+
+	const sourceOf = (img: HTMLImageElement) => {
+		const wrapper = img.closest<HTMLElement>(".lightbox")!;
+		const dark = img.classList.contains("emdash-image--dark");
+		return (dark ? wrapper.dataset.fullDark : wrapper.dataset.full) || img.currentSrc || img.src;
+	};
+
+	// Calls `step` with -1 or 1 on a one-finger horizontal swipe.
+	function onSwipe(dialog: HTMLDialogElement, step: (by: number) => void) {
+		let start: PointerEvent | undefined;
+		let swiped = false;
+		dialog.addEventListener("pointerdown", (event) => {
+			swiped = false;
+			// A second finger means a pinch, and a zoomed page needs its drags to pan.
+			const zoomed = (window.visualViewport?.scale ?? 1) > 1;
+			start = event.pointerType === "touch" && event.isPrimary && !zoomed ? event : undefined;
+		});
+		dialog.addEventListener("pointercancel", () => (start = undefined));
+		dialog.addEventListener("pointerup", (event) => {
+			if (!start || event.pointerId !== start.pointerId) return;
+			const x = event.clientX - start.clientX;
+			const y = event.clientY - start.clientY;
+			start = undefined;
+			if (Math.abs(x) < 50 || Math.abs(x) < Math.abs(y)) return;
+			swiped = true;
+			step(x < 0 ? 1 : -1);
+		});
+		// Keeps the click that can follow a swipe from closing the dialog.
+		dialog.addEventListener(
+			"click",
+			(event) => {
+				if (swiped) event.stopImmediatePropagation();
+				swiped = false;
+			},
+			true,
+		);
+	}
+
+	function open(img: HTMLImageElement) {
+		const options = img.closest<HTMLElement>(".lightbox")!.dataset;
+		const images = options.gallery === "false" ? [img] : gallery();
+		const loop = options.loop !== "false";
+		let index = Math.max(images.indexOf(img), 0);
+
+		const dialog = document.createElement("dialog");
+		dialog.className = "lightbox-overlay";
+		dialog.dataset.backdrop = options.backdrop;
+		const full = document.createElement("img");
+		const caption = document.createElement("p");
+		caption.className = "lightbox-caption";
+		const counter = document.createElement("p");
+		counter.className = "lightbox-counter";
+
+		const many = images.length > 1;
+		const prev = button("prev", "Previous image", "‹", () => step(-1));
+		const next = button("next", "Next image", "›", () => step(1));
+
+		// The index `by` places away, or undefined past either end without looping.
+		const at = (by: number) => {
+			const target = index + by;
+			if (loop) return (target + images.length) % images.length;
+			return target >= 0 && target < images.length ? target : undefined;
+		};
+
+		const show = () => {
+			const current = images[index];
+			full.src = sourceOf(current);
+			full.alt = current.alt;
+
+			const text = current.closest<HTMLElement>(".lightbox")!.dataset.caption;
+			caption.textContent = text ?? "";
+			caption.hidden = options.captions !== "true" || !text;
+
+			const position = `${index + 1} of ${images.length}`;
+			counter.textContent = position;
+			counter.hidden = options.counter !== "true" || !many;
+			dialog.setAttribute("aria-label", `${current.alt || "Image"}${many ? ` (${position})` : ""}`);
+
+			// aria-disabled rather than disabled, so the button keeps focus and
+			// a click on it does not fall through and close the dialog.
+			prev.setAttribute("aria-disabled", String(at(-1) === undefined));
+			next.setAttribute("aria-disabled", String(at(1) === undefined));
+
+			// Preload the neighbors so moving to them is instant.
+			for (const by of [-1, 1]) {
+				const target = at(by);
+				if (many && target !== undefined) new Image().src = sourceOf(images[target]);
+			}
+		};
+
+		function step(by: number) {
+			const target = at(by);
+			if (target === undefined || target === index) return;
+			index = target;
+			show();
+		}
+
+		// A click anywhere but the arrows closes it; Escape is handled by <dialog>.
+		dialog.addEventListener("close", () => {
+			dialog.remove();
+			img.focus({ preventScroll: true });
+		});
+		dialog.append(full, caption, counter, button("close", "Close", "×", () => dialog.close()));
+
+		if (many) {
+			dialog.append(prev, next);
+			dialog.addEventListener("keydown", (event) => {
+				if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+				event.preventDefault();
+				step(event.key === "ArrowLeft" ? -1 : 1);
+			});
+			onSwipe(dialog, step);
+		}
+		// Added after onSwipe so that it can stop this one.
+		dialog.addEventListener("click", () => dialog.close());
+
+		show();
+		document.body.append(dialog);
+		dialog.showModal();
+	}
+
+	const imageFrom = (target: EventTarget | null) =>
+		target instanceof HTMLImageElement && target.closest(".lightbox") ? target : null;
+
+	document.addEventListener("click", (event) => {
+		const img = imageFrom(event.target);
+		if (img) open(img);
+	});
+	document.addEventListener("keydown", (event) => {
+		const img = imageFrom(event.target);
+		if (img && (event.key === "Enter" || event.key === " ")) {
+			event.preventDefault();
+			open(img);
+		}
+	});
+
+	// Make the images reachable by keyboard.
+	const prepare = () =>
+		document.querySelectorAll<HTMLImageElement>(".lightbox img").forEach((img) => {
+			img.tabIndex = 0;
+			img.setAttribute("role", "button");
+			img.setAttribute("aria-label", img.alt ? `View full screen: ${img.alt}` : "View image full screen");
+		});
+	prepare();
+	document.addEventListener("astro:page-load", prepare);
+</script>

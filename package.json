@@ -1,0 +1,17 @@
+{
+	"name": "emdash-plugin-lightbox",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Open image in lightbox modal.",
+	"main": "./src/index.mjs",
+	"exports": {
+		".": "./src/index.mjs",
+		"./admin": "./src/admin.ts",
+		"./astro": "./src/astro/index.mjs"
+	},
+	"peerDependencies": {
+		"astro": ">=5",
+		"emdash": "*"
+	}
+}
